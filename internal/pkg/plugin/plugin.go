@@ -248,7 +248,7 @@ func (p *DevicePlugin) ListAndWatchHCUs(e *pluginapi.Empty, s pluginapi.DevicePl
 func (p *DevicePlugin) ListAndWatchHCUCores(e *pluginapi.Empty, s pluginapi.DevicePlugin_ListAndWatchServer) error {
 	rebuild := func() ([]*pluginapi.Device, map[string]int) {
 		util.ReconcileDCGMDevices()
-		deviceCount, _ := dcgm.DeviceCount()
+		deviceCount := len(util.GetAllPhysicalDevices())
 		devs := make([]*pluginapi.Device, 0, deviceCount*100)
 		for id := 0; id < deviceCount*100; id++ {
 			devs = append(devs, &pluginapi.Device{
