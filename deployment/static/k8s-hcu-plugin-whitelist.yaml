@@ -6,9 +6,16 @@
 # The whitelist env var is derived from RESOURCE_PREFIX: HCU_VISIBLE_DEVICES
 # for hcu, DCU_VISIBLE_DEVICES for dcu.
 #
-# Label nodes by pool, e.g.:
-#   kubectl label node dcu-bw10-0001.host.hh-d.brainpp.cn hcu-pool=mix-2
-#   kubectl label node dcu-bw10-0002.host.hh-d.brainpp.cn hcu-pool=full
+# Installation / Migration steps (avoiding socket conflict with default DaemonSet):
+#   1. Ensure the default DaemonSet (deployment/static/k8s-hcu-plugin.yaml) has
+#      `hcu-pool DoesNotExist` in its nodeAffinity (already included in this repo):
+#        kubectl apply -f deployment/static/k8s-hcu-plugin.yaml
+#   2. Label target nodes by pool (default DaemonSet Pod will automatically exit):
+#        kubectl label node <node-1> hcu-pool=mix-2
+#        kubectl label node <node-2> hcu-pool=full
+#   3. Deploy the pool-specific DaemonSets:
+#        kubectl apply -f deployment/static/k8s-hcu-plugin-whitelist.yaml
+#   (To revert a node back to the default DaemonSet: kubectl label node <node-1> hcu-pool-)
 
 apiVersion: apps/v1
 kind: DaemonSet
