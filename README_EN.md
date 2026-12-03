@@ -9,7 +9,7 @@ Copyright 2026 Hygon Information Technology Co., Ltd.
 
 The Hygon HCU Device Plugin is a Kubernetes device plugin deployed as a DaemonSet on every HCU node. It implements the [Kubernetes Device Plugin API](https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/device-plugins/) to register Hygon HCU resources with the cluster so that Pods can request them.
 
-Current version: **v3.0.0**
+Current version: **v3.0.2**
 
 ## Table of Contents
 
@@ -43,7 +43,7 @@ Current version: **v3.0.0**
 |------|----------|------------------|---------------------------|--------------------|
 | Whole physical card | `hcu` / `mixed` | `hygon.com/hcu` | No | No |
 | Pre-partitioned vHCU | `vhcu` / `mixed` | `hygon.com/hcu-share-4c-16g` | Yes (`hy-smi virtual`) | No |
-| Dynamically partitioned vHCU | `hami` | `hygon.com/hcunum` + `hcucores` + `hcumem` | No | Yes ([k8s-hcu-scheduler](../k8s-hcu-scheduler)) |
+| Dynamically partitioned vHCU | `hami` | `hygon.com/hcunum` + `hcucores` + `hcumem` | No | Yes ([HAMi scheduler](https://project-hami.io/zh/docs/core-concepts/scheduling), [k8s-hcu-scheduler](https://developer.sourcefind.cn/document/6e17c8bc-cc32-11f1-9b14-0242ac150003?id=bbbab6ed-df5f-11f1-bddc-0242ac150003&title=2+Kubernetes%E9%9B%86%E7%BE%A4HCU%E8%99%9A%E6%8B%9F%E5%8C%96&version=66590f1e-df5f-11f1-bddc-0242ac150003)) |
 | MIG | `mig` | `hygon.com/hcu-mig-*` | Yes (`hy-smi mig`) | No |
 
 ## Architecture Overview
@@ -137,7 +137,7 @@ k8s-hcu-device-plugin/
 | `plugin/plugin.go` | Implements the kubelet device plugin gRPC interface: `ListAndWatch` reports the device list, `Allocate` attaches devices to containers                |
 | `plugin/register.go` | In HAMi mode, watches Pod events, writes device registration annotations onto the node, and maintains the `hcu-topology-info` ConfigMap               |
 | `util/hcu.go` | Discovers physical cards / vHCUs / MIG instances via [hcu-dcgm](https://github.com/HYGON-AI/hcu-dcgm) and generates `hygon.com/*` resource names      |
-| `util/util.go` | Annotation encoding/decoding, node locking, and Pod allocation state management shared with [k8s-hcu-scheduler](../k8s-hcu-scheduler)                 |
+| `util/util.go` | Annotation encoding/decoding, node locking, and Pod allocation state management shared with [k8s-hcu-scheduler](https://developer.sourcefind.cn/document/6e17c8bc-cc32-11f1-9b14-0242ac150003?id=bbbab6ed-df5f-11f1-bddc-0242ac150003&title=2+Kubernetes%E9%9B%86%E7%BE%A4HCU%E8%99%9A%E6%8B%9F%E5%8C%96&version=66590f1e-df5f-11f1-bddc-0242ac150003)                 |
 | `util/client` | In-cluster Kubernetes API access (in-cluster config preferred, falls back to kubeconfig)                                                              |
 | `log/log.go` | Project-wide logging entry point: wraps klog v2, implements `--log-severity` gating and bridges the settings to glog (pulled in by dpm)               |
 
@@ -160,8 +160,8 @@ k8s-hcu-device-plugin/
 | HCU driver | Driver correctly installed on the node; `/sys/class/kfd` must exist |
 | hyhal | The `/opt/hyhal` directory must exist on the node and is mounted into the plugin container via hostPath |
 | vHCU support | Driver version ≥ 6.2.26 (from 6.2.26 onward the virtualization command is `hy-smi virtual`) |
-| Node labels | Deploying [k8s-hcu-label-node](../k8s-hcu-label-node) is recommended to label HCU nodes automatically with `hygon.com/hcu=true` and friends |
-| Extra requirements for dynamic vHCU | DTK ≥ 24.04, `hy-smi` ≥ v1.6.0, plus [k8s-hcu-scheduler](../k8s-hcu-scheduler) |
+| Node labels | Deploying [k8s-hcu-label-node](https://developer.sourcefind.cn/document/bcbc8670-cc34-11f1-9b14-0242ac150003?id=942b80d3-df5e-11f1-bddc-0242ac150003&title=1+HCU-Lable-Node&version=942b0973-df5e-11f1-bddc-0242ac150003) is recommended to label HCU nodes automatically with `hygon.com/hcu=true` and other device labels |
+| Extra requirements for dynamic vHCU | DTK ≥ 24.04, `hy-smi` ≥ v1.6.0, and a deployed [k8s-hcu-scheduler](https://developer.sourcefind.cn/document/6e17c8bc-cc32-11f1-9b14-0242ac150003?id=bbbab6ed-df5f-11f1-bddc-0242ac150003&title=2+Kubernetes%E9%9B%86%E7%BE%A4HCU%E8%99%9A%E6%8B%9F%E5%8C%96&version=66590f1e-df5f-11f1-bddc-0242ac150003) |
 
 ### Local Build
 
@@ -217,7 +217,7 @@ The `--strategy` flag (or the `RESOURCE_REGISTER_STRATEGY` environment variable)
 | `hcu` (default)   | `hygon.com/hcu`, `hcunum` / `hcucores` / `hcumem` | `hami.io/hcu-devices-*` | `HCU-<serial>` |
 | `*cu`             | `hygon.com/*cu`, `*cunum` / `*cucores` / `*cumem` | `hami.io/*cu-devices-*` | `*CU-<serial>` |
 
-Set `RESOURCE_PREFIX=*cu` on both the device plugin and the scheduler when upgrading a legacy *CU cluster so existing Pod YAMLs keep working. Node labels (e.g. `hcu=on`) are independent of the resource prefix; keep DaemonSet affinity on the labels your cluster already uses.
+Set `RESOURCE_PREFIX=*cu` on both the device plugin and the scheduler when upgrading a legacy *CU cluster to preserve resource names and device UUID prefixes in existing manifests. Node labels (e.g. `hcu=on` and `hygon.com/hcu=true`) are independent of the resource prefix; keep DaemonSet affinity on the labels your cluster already uses.
 
 **Note**: the plugin and scheduler must use the same prefix; do not mix `hcu` and `*cu` during a rolling upgrade.
 
@@ -290,7 +290,7 @@ Install and load the HCU driver on the node, then confirm that `hy-smi` or `hy-s
 
 ```bash
 # Deploy k8s-hcu-label-node to label HCU nodes with hygon.com/hcu=true automatically
-kubectl apply -f ../k8s-hcu-label-node/deployment/static/k8s-hcu-label-node.yaml
+kubectl apply -f k8s-hcu-label-node.yaml
 ```
 
 If label-node uses a non-default `LABEL_PREFIX`, this component's `nodeAffinity` / `nodeSelector` must use the same prefix, or the DaemonSet will create no Pods at all. See [Node Label Prefix (LABEL_PREFIX) Must Match nodeAffinity and nodeSelector](#node-label-prefix-label_prefix-must-match-nodeaffinity-and-nodeselector) above.
@@ -365,13 +365,13 @@ kubectl label nodes <node-name> hcu=on
 kubectl apply -f deployment/static/k8s-hcu-plugin-hami.yaml
 ```
 
-3. Deploy the HCU scheduler extensions (admission webhook + custom scheduler). See the [k8s-hcu-scheduler deployment guide](../k8s-hcu-scheduler/README_EN.md#deployment):
+3. [Download k8s-hcu-scheduler](https://download.sourcefind.cn:65024/5/main/Kubernetes%E6%8F%92%E4%BB%B6/dcu-scheduler) and follow the [deployment guide](https://developer.sourcefind.cn/document/6e17c8bc-cc32-11f1-9b14-0242ac150003?id=bbbab6ed-df5f-11f1-bddc-0242ac150003&title=2+Kubernetes%E9%9B%86%E7%BE%A4HCU%E8%99%9A%E6%8B%9F%E5%8C%96&version=66590f1e-df5f-11f1-bddc-0242ac150003) to install the admission webhook and custom scheduler:
 
 ```bash
+kubectl apply -f cert-manager.yaml
 # After installing cert-manager
-kubectl apply -f ../k8s-hcu-scheduler/deployment/static/vhcu-admission-webhook-certmanager.yaml
-kubectl apply -f ../k8s-hcu-scheduler/deployment/static/vhcu-admission-webhook.yaml
-kubectl apply -f ../k8s-hcu-scheduler/deployment/static/vhcu-scheduler.yaml
+kubectl apply -f vhcu-admission-webhook.yaml
+kubectl apply -f vhcu-scheduler.yaml
 ```
 
 4. Confirm that the node reports the resources:
@@ -393,7 +393,7 @@ helm install hcu-dp-mig deployment/helm/k8s-hcu-plugin-mig/
 helm install hcu-dp-hami deployment/helm/k8s-hcu-plugin-hami/
 ```
 
-> **Note**: the Helm charts and the static manifests both use image tag `v3.0.0`. If you build a different version, update `image.tag` in `values.yaml` to match.
+> **Note**: the Helm charts and the static manifests both use image tag `v3.0.2`. If you build a different version, update `image.tag` in `values.yaml` to match.
 
 ## Usage Examples
 
@@ -553,18 +553,18 @@ Device 0:
 
 **After the Pod exits**, the device plugin stops and destroys the corresponding dynamic vHCU instance, releasing the physical card's resources.
 
-More multi-container examples (Deployments, Jobs, and so on) are available under [k8s-hcu-scheduler/example](../k8s-hcu-scheduler/example/).
+More multi-container examples (Deployments, Jobs, and so on) are available in the [scheduler documentation](https://developer.sourcefind.cn/document/6e17c8bc-cc32-11f1-9b14-0242ac150003?id=bbbab6ed-df5f-11f1-bddc-0242ac150003&title=2+Kubernetes%E9%9B%86%E7%BE%A4HCU%E8%99%9A%E6%8B%9F%E5%8C%96&version=66590f1e-df5f-11f1-bddc-0242ac150003).
 
 ## Building
 
 The version is derived automatically from `git describe --tags --dirty`, so it never has to be maintained by hand. `build.sh` fails fast if the repository has no tag.
 
 ```bash
-git tag v3.0.0          # create a tag before the first build
+git tag v3.0.2          # create a tag before the first build
 ./build.sh              # compile the binary, build the Docker image, export an offline tarball
 ```
 
-Build artifacts (`${VERSION}` below is the output of `git describe`, e.g. `v3.0.0`):
+Build artifacts (`${VERSION}` below is the output of `git describe`, e.g. `v3.0.2`):
 
 | Artifact | Path / Name |
 |----------|-------------|
@@ -580,7 +580,7 @@ go mod tidy
 go build -ldflags "-X 'main.version=$(git describe --tags --dirty)'" -o k8s-device-plugin cmd/main.go
 ```
 
-> With uncommitted changes in the working tree, `git describe --dirty` appends a `-dirty` suffix (e.g. `v3.0.0-dirty`). That suffix is a valid Docker tag, so it can be used as the image tag directly.
+> With uncommitted changes in the working tree, `git describe --dirty` appends a `-dirty` suffix (e.g. `v3.0.2-dirty`). That suffix is a valid Docker tag, so it can be used as the image tag directly.
 
 > At runtime the image loads `/opt/hyhal/lib` from the node through `LD_LIBRARY_PATH`, so the HCU low-level libraries do not need to be baked into the image.
 

@@ -41,7 +41,7 @@ Hygon HCU Device Plugin 是一个 Kubernetes 设备插件（Device Plugin），�
 |------|----------|----------|----------------|-------------------|
 | 物理整卡 | `hcu` / `mixed` | `hygon.com/hcu` | 否 | 否 |
 | 预切分 vHCU | `vhcu` / `mixed` | `hygon.com/hcu-share-4c-16g` | 是（`hy-smi virtual`） | 否 |
-| 动态切分 vHCU | `hami` | `hygon.com/hcunum` + `hcucores` + `hcumem` | 否 | 是（[k8s-hcu-scheduler](../k8s-hcu-scheduler)） |
+| 动态切分 vHCU | `hami` | `hygon.com/hcunum` + `hcucores` + `hcumem` | 否 | 是（[HAMi调度器](https://project-hami.io/zh/docs/core-concepts/scheduling)、[k8s-hcu-scheduler](https://developer.sourcefind.cn/document/6e17c8bc-cc32-11f1-9b14-0242ac150003?id=bbbab6ed-df5f-11f1-bddc-0242ac150003&title=2+Kubernetes%E9%9B%86%E7%BE%A4HCU%E8%99%9A%E6%8B%9F%E5%8C%96&version=66590f1e-df5f-11f1-bddc-0242ac150003)） |
 | MIG | `mig` | `hygon.com/hcu-mig-*` | 是（`hy-smi mig`） | 否 |
 
 ## 架构概览
@@ -135,7 +135,7 @@ k8s-hcu-device-plugin/
 | `plugin/plugin.go` | 实现 Kubelet Device Plugin gRPC 接口：`ListAndWatch` 上报设备列表，`Allocate` 将设备挂载到容器                     |
 | `plugin/register.go` | HAMi 模式下监听 Pod 事件、向节点写入设备注册注解、维护 `hcu-topology-info` ConfigMap                                 |
 | `util/hcu.go` | 通过 [hcu-dcgm](https://github.com/HYGON-AI/hcu-dcgm) 发现物理卡 / vHCU / MIG 实例，生成 `hygon.com/*` 资源名 |
-| `util/util.go` | 与 [k8s-hcu-scheduler](../k8s-hcu-scheduler) 协作的注解编解码、节点锁、Pod 分配状态管理                            |
+| `util/util.go` | 与 [k8s-hcu-scheduler](https://developer.sourcefind.cn/document/6e17c8bc-cc32-11f1-9b14-0242ac150003?id=bbbab6ed-df5f-11f1-bddc-0242ac150003&title=2+Kubernetes%E9%9B%86%E7%BE%A4HCU%E8%99%9A%E6%8B%9F%E5%8C%96&version=66590f1e-df5f-11f1-bddc-0242ac150003) 协作的注解编解码、节点锁、Pod 分配状态管理                            |
 | `util/client` | 集群内 Kubernetes API 访问（InCluster 优先，回退 kubeconfig）                                              |
 | `log/log.go` | 全工程统一日志入口：封装 klog v2，实现 `--log-severity` 等级门控与 glog（dpm 依赖）参数桥接                                |
 
@@ -158,8 +158,8 @@ k8s-hcu-device-plugin/
 | HCU 驱动 | 节点已正确安装 HCU 驱动，`/sys/class/kfd` 存在 |
 | hyhal | 节点存在 `/opt/hyhal` 目录，部署时以 hostPath 挂载到插件容器 |
 | vHCU 功能 | 驱动版本 ≥ 6.2.26（6.2.26 之后虚拟化命令为 `hy-smi virtual`） |
-| 节点标签 | 建议部署 [k8s-hcu-label-node](../k8s-hcu-label-node) 自动为 HCU 节点打上 `hygon.com/hcu=true` 等标签 |
-| 动态 vHCU 额外要求 | DTK ≥ 24.04、`hy-smi` ≥ v1.6.0，并部署 [k8s-hcu-scheduler](../k8s-hcu-scheduler) |
+| 节点标签 | 建议部署 [k8s-hcu-label-node](https://developer.sourcefind.cn/document/bcbc8670-cc34-11f1-9b14-0242ac150003?id=942b80d3-df5e-11f1-bddc-0242ac150003&title=1+HCU-Lable-Node&version=942b0973-df5e-11f1-bddc-0242ac150003) 自动为 HCU 节点打上 `hygon.com/hcu=true` 等标签 |
+| 动态 vHCU 额外要求 | DTK ≥ 24.04、`hy-smi` ≥ v1.6.0，并部署 [k8s-hcu-scheduler](https://developer.sourcefind.cn/document/6e17c8bc-cc32-11f1-9b14-0242ac150003?id=bbbab6ed-df5f-11f1-bddc-0242ac150003&title=2+Kubernetes%E9%9B%86%E7%BE%A4HCU%E8%99%9A%E6%8B%9F%E5%8C%96&version=66590f1e-df5f-11f1-bddc-0242ac150003) |
 
 ### 本地构建
 
@@ -288,7 +288,7 @@ affinity:
 
 ```bash
 # 部署 k8s-hcu-label-node，自动为 HCU 节点打标签 hygon.com/hcu=true
-kubectl apply -f ../k8s-hcu-label-node/deployment/static/k8s-hcu-label-node.yaml
+kubectl apply -f k8s-hcu-label-node.yaml
 ```
 
 如果 label-node 使用了非默认的 `LABEL_PREFIX`，本组件的 `nodeAffinity` / `nodeSelector` 必须同步为相同前缀，否则 DaemonSet 不会创建任何 Pod。详见上文 [节点标签前缀（LABEL_PREFIX）必须与 nodeAffinity 和 nodeSelector 一致](#节点标签前缀label_prefix必须与-nodeaffinity-和-nodeselector-一致)。
@@ -363,13 +363,13 @@ kubectl label nodes <node-name> hcu=on
 kubectl apply -f deployment/static/k8s-hcu-plugin-hami.yaml
 ```
 
-3. 部署 HCU Scheduler 扩展组件（准入 Webhook + 自定义调度器），详见 [k8s-hcu-scheduler 部署文档](../k8s-hcu-scheduler/README.md#部署)：
+3. 部署 HCU Scheduler 扩展组件（准入 Webhook + 自定义调度器），详见 [k8s-hcu-scheduler 部署文档](https://developer.sourcefind.cn/document/6e17c8bc-cc32-11f1-9b14-0242ac150003?id=bbbab6ed-df5f-11f1-bddc-0242ac150003&title=2+Kubernetes%E9%9B%86%E7%BE%A4HCU%E8%99%9A%E6%8B%9F%E5%8C%96&version=66590f1e-df5f-11f1-bddc-0242ac150003)，安装包下载地址：[k8s-hcu-scheduler](https://download.sourcefind.cn:65024/5/main/Kubernetes%E6%8F%92%E4%BB%B6/dcu-scheduler)：
 
 ```bash
+kubectl apply -f cert-manager.yaml
 # 安装 cert-manager 后
-kubectl apply -f ../k8s-hcu-scheduler/deployment/static/vhcu-admission-webhook-certmanager.yaml
-kubectl apply -f ../k8s-hcu-scheduler/deployment/static/vhcu-admission-webhook.yaml
-kubectl apply -f ../k8s-hcu-scheduler/deployment/static/vhcu-scheduler.yaml
+kubectl apply -f vhcu-admission-webhook.yaml
+kubectl apply -f vhcu-scheduler.yaml
 ```
 
 4. 确认节点已上报资源：
@@ -550,7 +550,7 @@ Device 0:
 
 **Pod 退出后**，Device Plugin 会自动停止并销毁对应的动态 vHCU 实例，释放物理卡资源。
 
-更多 Deployment / Job 等多容器示例见 [k8s-hcu-scheduler/example](../k8s-hcu-scheduler/example/) 目录。
+更多 Deployment / Job 等多容器示例见 [参考文档](https://developer.sourcefind.cn/document/6e17c8bc-cc32-11f1-9b14-0242ac150003?id=bbbab6ed-df5f-11f1-bddc-0242ac150003&title=2+Kubernetes%E9%9B%86%E7%BE%A4HCU%E8%99%9A%E6%8B%9F%E5%8C%96&version=66590f1e-df5f-11f1-bddc-0242ac150003) 。
 
 ## 构建
 
