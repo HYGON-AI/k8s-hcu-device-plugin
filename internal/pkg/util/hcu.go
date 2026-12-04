@@ -112,13 +112,10 @@ func checkDCGMDeviceState() (bool, string) {
 	// An unbind leaves the PCI function and sometimes the DMI slot present.
 	// Reinitializing cannot bind the driver; accept this mismatch only when
 	// sysfs accounts for every extra slot and RSMI sees all the bound cards.
-	if dmiCount == lspciCount && rsmiCount < dmiCount {
-		bound, total, err := countPCIBindings("/sys/bus/pci/devices")
-		if err == nil && total == lspciCount && bound == rsmiCount {
+	if rsmiCount != dmiCount || dmiCount != lspciCount {
+		if countsExplainedByUnbind(rsmiCount, dmiCount, lspciCount, countPCIBindings) {
 			return true, ""
 		}
-	}
-	if rsmiCount != dmiCount || dmiCount != lspciCount {
 		return false, fmt.Sprintf("out of sync rsmi=%d dmi=%d lspci=%d", rsmiCount, dmiCount, lspciCount)
 	}
 	if hasIncompletePhysicalDevices() {

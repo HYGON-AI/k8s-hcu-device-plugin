@@ -85,3 +85,23 @@ func TestColdRebindWaitsForStableRender(t *testing.T) {
 		t.Fatalf("unexpected recovery on normal startup: %s", got)
 	}
 }
+
+func TestMismatchExplainedByUnbind(t *testing.T) {
+	for _, tc := range []struct {
+		name                         string
+		rsmi, dmi, pci, bound, total int
+		err                          error
+		want                         bool
+	}{
+		{"hot", 1, 2, 2, 1, 2, nil, true}, {"cold", 1, 1, 2, 1, 2, nil, true},
+		{"rebound", 1, 1, 2, 2, 2, nil, false}, {"different inventory", 1, 1, 2, 1, 3, nil, false},
+		{"missing DMI device", 1, 0, 2, 1, 2, nil, false}, {"inventory error", 1, 1, 2, 1, 2, os.ErrPermission, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := countsExplainedByUnbind(tc.rsmi, tc.dmi, tc.pci, func(string) (int, int, error) { return tc.bound, tc.total, tc.err })
+			if got != tc.want {
+				t.Fatalf("got %v want %v", got, tc.want)
+			}
+		})
+	}
+}

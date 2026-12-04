@@ -248,7 +248,16 @@ func (p *DevicePlugin) ListAndWatchHCUs(e *pluginapi.Empty, s pluginapi.DevicePl
 func (p *DevicePlugin) ListAndWatchHCUCores(e *pluginapi.Empty, s pluginapi.DevicePlugin_ListAndWatchServer) error {
 	rebuild := func() ([]*pluginapi.Device, map[string]int) {
 		util.ReconcileDCGMDevices()
-		deviceCount, _ := dcgm.DeviceCount()
+		deviceCount, err := dcgm.DeviceCount()
+		if err != nil {
+			log.Warningf("Cannot refresh HCU core capacity: %v", err)
+			return nil, nil
+		}
+		// DMI can retain the unbound card until restart. Do not advertise
+		// its 100 core units when RSMI only sees the surviving cards.
+		if visible, err := dcgm.NumMonitorDevices(); err == nil && visible < deviceCount {
+			deviceCount = visible
+		}
 		devs := make([]*pluginapi.Device, 0, deviceCount*100)
 		for id := 0; id < deviceCount*100; id++ {
 			devs = append(devs, &pluginapi.Device{

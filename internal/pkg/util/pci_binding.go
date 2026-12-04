@@ -116,3 +116,13 @@ func confirmedColdRebind(root string, pending map[string]bool) string {
 	}
 	return ""
 }
+
+// A hot unbind can leave a DMI slot behind; on cold start DMI can
+// instead match RSMI. Neither is reason to reinit if sysfs confirms it.
+func countsExplainedByUnbind(rsmi, dmi, pci int, inventory func(string) (int, int, error)) bool {
+	if rsmi >= pci || (dmi != rsmi && dmi != pci) {
+		return false
+	}
+	bound, total, err := inventory("/sys/bus/pci/devices")
+	return err == nil && bound == rsmi && total == pci
+}
