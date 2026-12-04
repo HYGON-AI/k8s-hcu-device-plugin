@@ -67,11 +67,36 @@ func startDevicePlugin(resources []string) {
 // hcumem is counted in MiB, so an 8-card node would need hundreds of thousands of
 // discrete devices to express via ListAndWatch, which exceeds what the device plugin
 // API can carry. Patching node status carries the same number as a single quantity.
+//
+// Unlike ListAndWatchHAMiHCUs/HCUCores, this loop is not driven by the device
+// manager heartbeat, so it must do its own DCGM reconciliation: without it, a
+// HCU fault/reset window (cards missing, or present but still reporting
+// MemoryTotal=0) would only self-heal whenever some other, independently
+// scheduled goroutine happens to reinit DCGM, which can take much longer than
+// this loop's own interval. lastGoodMiB additionally guards against ever
+// patching a transient 0 over a previously known-good total, mirroring the
+// "keep previous non-empty list" protection applyWatchRebuild gives dcunum.
 func startHCUMemReporter(resourceName string) {
+	var lastGoodMiB int64 = -1
 	for {
+		util.ReconcileDCGMDevices()
+
 		var totalMiB int64
-		for _, device := range util.GetAllPhysicalDevices() {
+		devices := util.GetAllPhysicalDevices()
+		for _, device := range devices {
+			if device.MemoryTotal <= 0 {
+				// Incomplete device info (e.g. mid HCU-reset window); skip it
+				// rather than let it drag the reported total down to 0.
+				continue
+			}
 			totalMiB += int64(device.MemoryTotal) / 1024 / 1024
+		}
+
+		if totalMiB == 0 && lastGoodMiB > 0 {
+			log.Warningf("Report %s skipped: got 0 MiB from %d known devices, keeping previous %d MiB",
+				resourceName, len(devices), lastGoodMiB)
+			time.Sleep(time.Second * 5)
+			continue
 		}
 
 		err := util.PatchNodeResources(util.NodeName, map[string]int64{resourceName: totalMiB})
@@ -81,6 +106,7 @@ func startHCUMemReporter(resourceName string) {
 			continue
 		}
 
+		lastGoodMiB = totalMiB
 		log.V(3).Infof("Reported %s=%d MiB", resourceName, totalMiB)
 		time.Sleep(time.Second * 30)
 	}
