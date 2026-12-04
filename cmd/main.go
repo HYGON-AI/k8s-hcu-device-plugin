@@ -145,6 +145,19 @@ func start() {
 	log.V(2).Infof("Hygon HCU Device Plugin start ...")
 	log.V(2).Infof("RESOURCE_PREFIX=%s (device UUID prefix %s-)", util.ResourcePrefix(), util.DeviceIDPrefix())
 
+	// DCGM Init snapshots the device count before its retry loop. A process
+	// initialized with an unbound card can keep a stale native-library view
+	// even after rebind. Let the DaemonSet start a fresh process in that case.
+	if resourceRegisterStrategy == "hami" {
+		if err := util.StartColdRebindWatch(func(bdf string) {
+			log.Warningf("HCU %s was unbound at startup and is ready now; restarting plugin container to refresh DCGM and re-register resources", bdf)
+			log.Flush()
+			os.Exit(0)
+		}); err != nil {
+			log.Warningf("Cannot monitor startup PCI bindings: %v", err)
+		}
+	}
+
 	log.V(2).Infof("Init HCU DCGM: %v \n", dcgm.Init())
 	defer func() {
 		err := dcgm.ShutDown()

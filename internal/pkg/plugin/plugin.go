@@ -322,11 +322,16 @@ func (p *DevicePlugin) ListAndWatchMigHCUs(e *pluginapi.Empty, s pluginapi.Devic
 }
 
 func (p *DevicePlugin) ListAndWatchHAMiHCUs(e *pluginapi.Empty, s pluginapi.DevicePlugin_ListAndWatchServer) error {
+	// Keep BDFs independently of DCGM indexes: indexes can change on rebind.
+	bdfs := make(map[string]string)
 	rebuild := func() ([]*pluginapi.Device, map[string]int) {
 		util.ReconcileDCGMDevices()
 		allPhysicalDevices := util.GetAllPhysicalDevices()
 		allHAMiHCUs := make(map[string]dcgm.DeviceInfo, len(allPhysicalDevices)*DeviceSplitCount)
 		for _, physicalDevice := range allPhysicalDevices {
+			if util.PCIDriverGone(physicalDevice.PciBusNumber) || physicalDevice.DeviceId == "" || physicalDevice.MemoryTotal <= 0 || physicalDevice.ComputeUnit <= 0 {
+				continue
+			}
 			for idx := 0; idx < DeviceSplitCount; idx++ {
 				allHAMiHCUs[util.FormatDeviceUUID(physicalDevice.DeviceId)+"-fake-"+strconv.Itoa(idx)] = physicalDevice
 			}
@@ -338,13 +343,15 @@ func (p *DevicePlugin) ListAndWatchHAMiHCUs(e *pluginapi.Empty, s pluginapi.Devi
 		devs := buildDevicesWithNUMAFromHCUInfo(allHAMiHCUs)
 		dvInd := make(map[string]int, len(allHAMiHCUs))
 		for id, device := range allHAMiHCUs {
+			bdfs[id] = device.PciBusNumber
 			dvInd[id] = device.DvInd
 		}
 		return devs, dvInd
 	}
 
 	devs, dvInd := rebuild()
-	return p.watchDevices(s, "HAMi HCU", devs, dvInd, rebuild)
+	// Publish confirmed losses before any blocking DCGM enumeration or reinit.
+	return p.watchDevicesWithPCI(s, "HAMi HCU", devs, dvInd, rebuild, bdfs)
 }
 
 // sameDeviceIDs reports whether two device lists advertise the same ID set.
@@ -396,12 +403,35 @@ func (p *DevicePlugin) watchDevices(
 	dvInd map[string]int,
 	rebuild func() ([]*pluginapi.Device, map[string]int),
 ) error {
+	return p.watchDevicesWithPCI(s, kind, devs, dvInd, rebuild, nil)
+}
+
+func (p *DevicePlugin) watchDevicesWithPCI(s pluginapi.DevicePlugin_ListAndWatchServer, kind string, devs []*pluginapi.Device, dvInd map[string]int, rebuild func() ([]*pluginapi.Device, map[string]int), bdfs map[string]string) error {
 	s.Send(&pluginapi.ListAndWatchResponse{Devices: devs})
 
 loop:
 	for {
 		select {
+		case <-s.Context().Done():
+			return s.Context().Err()
 		case <-p.Heartbeat:
+			if bdfs != nil {
+				kept := make([]*pluginapi.Device, 0, len(devs))
+				for _, dev := range devs {
+					if util.PCIDriverGone(bdfs[dev.ID]) {
+						delete(bdfs, dev.ID)
+						continue
+					}
+					kept = append(kept, dev)
+				}
+				if len(kept) != len(devs) {
+					log.Infof("PCI driver loss: reporting %d -> %d HAMi devices before DCGM refresh", len(devs), len(kept))
+					devs = kept
+					if err := s.Send(&pluginapi.ListAndWatchResponse{Devices: devs}); err != nil {
+						return err
+					}
+				}
+			}
 			if rebuild != nil {
 				newDevs, newDvInd := rebuild()
 				devs, dvInd = applyWatchRebuild(kind, devs, dvInd, newDevs, newDvInd)
