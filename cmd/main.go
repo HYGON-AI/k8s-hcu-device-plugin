@@ -63,6 +63,19 @@ func startDevicePlugin(resources []string) {
 	manager.Run()
 }
 
+const (
+	// hcumemSampleInterval is how often total HCU memory is re-read, so a card
+	// drop/restore shows up quickly instead of only every 30s.
+	hcumemSampleInterval = 10 * time.Second
+	// hcumemRepatchInterval bounds how long the value may go without a patch
+	// when it has not changed, so the node status stays fresh (and corrects any
+	// external overwrite).
+	hcumemRepatchInterval = 30 * time.Second
+	// hcumemZeroConfirmCount is how many consecutive 0 MiB samples are needed
+	// before a previously non-zero total is replaced by 0.
+	hcumemZeroConfirmCount = 3
+)
+
 // startHCUMemReporter reports total HCU memory as a node extended resource.
 // hcumem is counted in MiB, so an 8-card node would need hundreds of thousands of
 // discrete devices to express via ListAndWatch, which exceeds what the device plugin
@@ -76,8 +89,15 @@ func startDevicePlugin(resources []string) {
 // this loop's own interval. lastGoodMiB additionally guards against ever
 // patching a transient 0 over a previously known-good total, mirroring the
 // "keep previous non-empty list" protection applyWatchRebuild gives dcunum.
+//
+// The loop samples every hcumemSampleInterval and patches as soon as the value
+// changes, so a card drop/restore is visible well within one device-plugin
+// pulse instead of waiting for this loop's own (previously 30s) sleep.
 func startHCUMemReporter(resourceName string) {
 	var lastGoodMiB int64 = -1
+	var lastPatch time.Time
+	zeroStreak := 0
+
 	for {
 		util.ReconcileDCGMDevices()
 
@@ -92,23 +112,31 @@ func startHCUMemReporter(resourceName string) {
 			totalMiB += int64(device.MemoryTotal) / 1024 / 1024
 		}
 
-		if totalMiB == 0 && lastGoodMiB > 0 {
-			log.Warningf("Report %s skipped: got 0 MiB from %d known devices, keeping previous %d MiB",
-				resourceName, len(devices), lastGoodMiB)
-			time.Sleep(time.Second * 5)
-			continue
+		if totalMiB == 0 {
+			zeroStreak++
+		} else {
+			zeroStreak = 0
 		}
 
-		err := util.PatchNodeResources(util.NodeName, map[string]int64{resourceName: totalMiB})
-		if err != nil {
-			log.Errorf("Report %s=%d failed: %v", resourceName, totalMiB, err)
-			time.Sleep(time.Second * 5)
-			continue
+		// A single 0 reading is what a HCU-reset/DMI window looks like, so hold
+		// the previous value until zero is confirmed by several samples in a
+		// row; that keeps a real "all cards gone" from being masked forever.
+		holdZero := totalMiB == 0 && lastGoodMiB > 0 && zeroStreak < hcumemZeroConfirmCount
+		if holdZero {
+			log.Warningf("Report %s skipped: got 0 MiB from %d known devices (%d/%d), keeping previous %d MiB",
+				resourceName, len(devices), zeroStreak, hcumemZeroConfirmCount, lastGoodMiB)
+		} else if totalMiB != lastGoodMiB || time.Since(lastPatch) >= hcumemRepatchInterval {
+			if err := util.PatchNodeResources(util.NodeName, map[string]int64{resourceName: totalMiB}); err != nil {
+				log.Errorf("Report %s=%d failed: %v", resourceName, totalMiB, err)
+				time.Sleep(time.Second * 5)
+				continue
+			}
+			lastGoodMiB = totalMiB
+			lastPatch = time.Now()
+			log.V(3).Infof("Reported %s=%d MiB", resourceName, totalMiB)
 		}
 
-		lastGoodMiB = totalMiB
-		log.V(3).Infof("Reported %s=%d MiB", resourceName, totalMiB)
-		time.Sleep(time.Second * 30)
+		time.Sleep(hcumemSampleInterval)
 	}
 }
 
