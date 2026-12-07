@@ -209,22 +209,14 @@ func (p *DevicePlugin) destroyMarkedVDevice(info markFileInfo, fileName string) 
 	}
 
 	var err error
-	for try := 0; try < 5; try++ {
-		err = dcgm.StopVDevice(vdidx)
-		if err == nil || try == 4 {
-			log.V(2).Infof("Stop vHCU %d sucessfully (pod=%s container=%s)", vdidx, info.podUID, info.containerName)
-			for retry := 0; retry < 5; retry++ {
-				err = dcgm.DestroySingleVDevice(vdidx)
-				if err == nil {
-					log.V(2).Infof("Delete vHCU %d sucessfully (pod=%s container=%s)", vdidx, info.podUID, info.containerName)
-					break
-				}
-			}
+	for retry := 0; retry < 5; retry++ {
+		err = dcgm.DestroySingleVDevice(vdidx)
+		if err == nil {
+			log.V(2).Infof("Delete vHCU %d sucessfully (pod=%s container=%s)", vdidx, info.podUID, info.containerName)
 			break
 		}
-		log.Errorf("Stop vHCU %d error: %v. Try Again!", vdidx, err)
 	}
-
+	log.Warningf("Delete vHCU %d unsucessfully (pod=%s container=%s), remove config file.", vdidx, info.podUID, info.containerName)
 	_ = os.Remove(fmt.Sprintf(VIRTUAL_HCU_CONF_DIR+"vdev%d.conf", vdidx))
 }
 
