@@ -24,6 +24,18 @@ import (
 
 const dcgmDeviceReconcileInterval = 30 * time.Second
 
+// reinitDCGM itself finishes quickly, but after it returns the driver can take
+// a little longer to finish re-populating device info (RSMI/DMI/lspci counts
+// and per-device fields). Without an in-call retry, a caller that only
+// rechecks on its own next tick (the 30s global ticker, or a device plugin's
+// pulse-driven heartbeat, both equally coarse) can take several such ticks -
+// minutes - to observe full recovery after a HCU fault clears. Re-verifying a
+// few times here, right after a reinit, collapses that into one call.
+const (
+	reconcileVerifyRetries  = 5
+	reconcileVerifyInterval = 2 * time.Second
+)
+
 var dcgmReconcileMu sync.Mutex
 
 // CountChengduDevicesByLspci counts Chengdu Display/Co-processor devices via lspci.
@@ -74,45 +86,76 @@ func reinitDCGM(reason string) {
 	log.V(2).Infof("DCGM reinitialized successfully")
 }
 
-// ReconcileDCGMDevices compares RSMI, DMI (DeviceCount), and lspci device counts,
-// and also checks for incomplete device info (cu=0 / empty type).
-// Count mismatch or incomplete info both trigger ShutDown + Init so DCGM can
-// pick up devices after HCU reset without restarting the plugin process.
-func ReconcileDCGMDevices() {
-	dcgmReconcileMu.Lock()
-	defer dcgmReconcileMu.Unlock()
-
+// checkDCGMDeviceState reports whether RSMI, DMI (DeviceCount) and lspci agree on
+// the device count and every device reports complete info. When they do not, it
+// also returns a reason suitable for the reinit log.
+func checkDCGMDeviceState() (bool, string) {
 	rsmiCount, err := dcgm.NumMonitorDevices()
 	if err != nil {
 		log.Errorf("NumMonitorDevices failed: %v", err)
-		return
+		return false, fmt.Sprintf("NumMonitorDevices failed: %v", err)
 	}
 
 	dmiCount, err := dcgm.DeviceCount()
 	if err != nil {
 		log.Errorf("DeviceCount failed: %v", err)
-		reinitDCGM("DeviceCount failed")
-		return
+		return false, fmt.Sprintf("DeviceCount failed: %v", err)
 	}
 
 	lspciCount, err := CountChengduDevicesByLspci()
 	if err != nil {
 		log.Errorf("CountChengduDevicesByLspci failed: %v", err)
-		return
+		return false, fmt.Sprintf("CountChengduDevicesByLspci failed: %v", err)
 	}
 
 	log.V(3).Infof("DCGM get hcu count ::: rsmi=%d  dmi=%d  lspci=%d", rsmiCount, dmiCount, lspciCount)
-	countSynced := rsmiCount == dmiCount && dmiCount == lspciCount
-	incomplete := hasIncompletePhysicalDevices()
-	if countSynced && !incomplete {
+	// An unbind leaves the PCI function and sometimes the DMI slot present.
+	// Reinitializing cannot bind the driver; accept this mismatch only when
+	// sysfs accounts for every extra slot and RSMI sees all the bound cards.
+	if rsmiCount != dmiCount || dmiCount != lspciCount {
+		if countsExplainedByUnbind(rsmiCount, dmiCount, lspciCount, countPCIBindings) {
+			return true, ""
+		}
+		return false, fmt.Sprintf("out of sync rsmi=%d dmi=%d lspci=%d", rsmiCount, dmiCount, lspciCount)
+	}
+	if hasIncompletePhysicalDevices() {
+		return false, fmt.Sprintf("incomplete device info with synced count=%d", dmiCount)
+	}
+	return true, ""
+}
+
+// ReconcileDCGMDevices compares RSMI, DMI (DeviceCount), and lspci device counts,
+// and also checks for incomplete device info (cu=0 / empty type).
+// Count mismatch or incomplete info both trigger ShutDown + Init so DCGM can
+// pick up devices after HCU reset without restarting the plugin process.
+//
+// A reinit's effects (driver re-populating counts/fields) can lag its return,
+// so this retries the verification a few times with a short pause before giving
+// up for this call; callers (the periodic ticker, or a device plugin's
+// heartbeat) will retry again on their own next tick regardless.
+func ReconcileDCGMDevices() {
+	dcgmReconcileMu.Lock()
+	defer dcgmReconcileMu.Unlock()
+
+	settled, reason := checkDCGMDeviceState()
+	if settled {
 		return
 	}
 
-	if !countSynced {
-		reinitDCGM(fmt.Sprintf("out of sync rsmi=%d dmi=%d lspci=%d", rsmiCount, dmiCount, lspciCount))
-		return
+	// Reinit at most once per call: re-running ShutDown+Init while the driver is
+	// still settling (the usual case right after cards are dropped or restored)
+	// only resets DCGM again and again, which stretches recovery instead of
+	// shortening it. Re-checking is what needs repeating, not the reinit.
+	reinitDCGM(reason)
+
+	for attempt := 0; attempt < reconcileVerifyRetries; attempt++ {
+		time.Sleep(reconcileVerifyInterval)
+		if settled, _ = checkDCGMDeviceState(); settled {
+			return
+		}
 	}
-	reinitDCGM(fmt.Sprintf("incomplete device info with synced count=%d", dmiCount))
+	log.Warningf("DCGM device state still not settled after %d checks since reinit (%s); will retry on next tick",
+		reconcileVerifyRetries+1, reason)
 }
 
 // StartDCGMDeviceReconcileLoop starts a background loop that reconciles DCGM devices periodically.

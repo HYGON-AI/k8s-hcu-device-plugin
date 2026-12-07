@@ -63,26 +63,80 @@ func startDevicePlugin(resources []string) {
 	manager.Run()
 }
 
+const (
+	// hcumemSampleInterval is how often total HCU memory is re-read, so a card
+	// drop/restore shows up quickly instead of only every 30s.
+	hcumemSampleInterval = 10 * time.Second
+	// hcumemRepatchInterval bounds how long the value may go without a patch
+	// when it has not changed, so the node status stays fresh (and corrects any
+	// external overwrite).
+	hcumemRepatchInterval = 30 * time.Second
+	// hcumemZeroConfirmCount is how many consecutive 0 MiB samples are needed
+	// before a previously non-zero total is replaced by 0.
+	hcumemZeroConfirmCount = 3
+)
+
 // startHCUMemReporter reports total HCU memory as a node extended resource.
 // hcumem is counted in MiB, so an 8-card node would need hundreds of thousands of
 // discrete devices to express via ListAndWatch, which exceeds what the device plugin
 // API can carry. Patching node status carries the same number as a single quantity.
+//
+// Unlike ListAndWatchHAMiHCUs/HCUCores, this loop is not driven by the device
+// manager heartbeat, so it must do its own DCGM reconciliation: without it, a
+// HCU fault/reset window (cards missing, or present but still reporting
+// MemoryTotal=0) would only self-heal whenever some other, independently
+// scheduled goroutine happens to reinit DCGM, which can take much longer than
+// this loop's own interval. lastGoodMiB additionally guards against ever
+// patching a transient 0 over a previously known-good total, mirroring the
+// "keep previous non-empty list" protection applyWatchRebuild gives dcunum.
+//
+// The loop samples every hcumemSampleInterval and patches as soon as the value
+// changes, so a card drop/restore is visible well within one device-plugin
+// pulse instead of waiting for this loop's own (previously 30s) sleep.
 func startHCUMemReporter(resourceName string) {
+	var lastGoodMiB int64 = -1
+	var lastPatch time.Time
+	zeroStreak := 0
+
 	for {
+		util.ReconcileDCGMDevices()
+
 		var totalMiB int64
-		for _, device := range util.GetAllPhysicalDevices() {
+		devices := util.GetAllPhysicalDevices()
+		for _, device := range devices {
+			if device.MemoryTotal <= 0 {
+				// Incomplete device info (e.g. mid HCU-reset window); skip it
+				// rather than let it drag the reported total down to 0.
+				continue
+			}
 			totalMiB += int64(device.MemoryTotal) / 1024 / 1024
 		}
 
-		err := util.PatchNodeResources(util.NodeName, map[string]int64{resourceName: totalMiB})
-		if err != nil {
-			log.Errorf("Report %s=%d failed: %v", resourceName, totalMiB, err)
-			time.Sleep(time.Second * 5)
-			continue
+		if totalMiB == 0 {
+			zeroStreak++
+		} else {
+			zeroStreak = 0
 		}
 
-		log.V(3).Infof("Reported %s=%d MiB", resourceName, totalMiB)
-		time.Sleep(time.Second * 30)
+		// A single 0 reading is what a HCU-reset/DMI window looks like, so hold
+		// the previous value until zero is confirmed by several samples in a
+		// row; that keeps a real "all cards gone" from being masked forever.
+		holdZero := totalMiB == 0 && lastGoodMiB > 0 && zeroStreak < hcumemZeroConfirmCount
+		if holdZero {
+			log.Warningf("Report %s skipped: got 0 MiB from %d known devices (%d/%d), keeping previous %d MiB",
+				resourceName, len(devices), zeroStreak, hcumemZeroConfirmCount, lastGoodMiB)
+		} else if totalMiB != lastGoodMiB || time.Since(lastPatch) >= hcumemRepatchInterval {
+			if err := util.PatchNodeResources(util.NodeName, map[string]int64{resourceName: totalMiB}); err != nil {
+				log.Errorf("Report %s=%d failed: %v", resourceName, totalMiB, err)
+				time.Sleep(time.Second * 5)
+				continue
+			}
+			lastGoodMiB = totalMiB
+			lastPatch = time.Now()
+			log.V(3).Infof("Reported %s=%d MiB", resourceName, totalMiB)
+		}
+
+		time.Sleep(hcumemSampleInterval)
 	}
 }
 
@@ -90,6 +144,19 @@ func start() {
 
 	log.V(2).Infof("Hygon HCU Device Plugin start ...")
 	log.V(2).Infof("RESOURCE_PREFIX=%s (device UUID prefix %s-)", util.ResourcePrefix(), util.DeviceIDPrefix())
+
+	// DCGM Init snapshots the device count before its retry loop. A process
+	// initialized with an unbound card can keep a stale native-library view
+	// even after rebind. Let the DaemonSet start a fresh process in that case.
+	if resourceRegisterStrategy == "hami" {
+		if err := util.StartColdRebindWatch(func(bdf string) {
+			log.Warningf("HCU %s was unbound at startup and is ready now; restarting plugin container to refresh DCGM and re-register resources", bdf)
+			log.Flush()
+			os.Exit(0)
+		}); err != nil {
+			log.Warningf("Cannot monitor startup PCI bindings: %v", err)
+		}
+	}
 
 	log.V(2).Infof("Init HCU DCGM: %v \n", dcgm.Init())
 	defer func() {
