@@ -9,7 +9,7 @@ Copyright 2026 Hygon Information Technology Co., Ltd.
 
 The Hygon HCU Device Plugin is a Kubernetes device plugin deployed as a DaemonSet on every HCU node. It implements the [Kubernetes Device Plugin API](https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/device-plugins/) to register Hygon HCU resources with the cluster so that Pods can request them.
 
-Current version: **v3.0.2**
+Current version: **v3.0.3**
 
 ## Table of Contents
 
@@ -393,7 +393,7 @@ helm install hcu-dp-mig deployment/helm/k8s-hcu-plugin-mig/
 helm install hcu-dp-hami deployment/helm/k8s-hcu-plugin-hami/
 ```
 
-> **Note**: the Helm charts and the static manifests both use image tag `v3.0.2`. If you build a different version, update `image.tag` in `values.yaml` to match.
+> **Note**: the Helm charts and the static manifests both use image tag `v3.0.3`. If you build a different version, update `image.tag` in `values.yaml` to match.
 
 ## Usage Examples
 
@@ -560,11 +560,11 @@ More multi-container examples (Deployments, Jobs, and so on) are available in th
 The version is derived automatically from `git describe --tags --dirty`, so it never has to be maintained by hand. `build.sh` fails fast if the repository has no tag.
 
 ```bash
-git tag v3.0.2          # create a tag before the first build
+git tag v3.0.3          # create a tag before the first build
 ./build.sh              # compile the binary, build the Docker image, export an offline tarball
 ```
 
-Build artifacts (`${VERSION}` below is the output of `git describe`, e.g. `v3.0.2`):
+Build artifacts (`${VERSION}` below is the output of `git describe`, e.g. `v3.0.3`):
 
 | Artifact | Path / Name |
 |----------|-------------|
@@ -580,7 +580,7 @@ go mod tidy
 go build -ldflags "-X 'main.version=$(git describe --tags --dirty)'" -o k8s-device-plugin cmd/main.go
 ```
 
-> With uncommitted changes in the working tree, `git describe --dirty` appends a `-dirty` suffix (e.g. `v3.0.2-dirty`). That suffix is a valid Docker tag, so it can be used as the image tag directly.
+> With uncommitted changes in the working tree, `git describe --dirty` appends a `-dirty` suffix (e.g. `v3.0.3-dirty`). That suffix is a valid Docker tag, so it can be used as the image tag directly.
 
 > At runtime the image loads `/opt/hyhal/lib` from the node through `LD_LIBRARY_PATH`, so the HCU low-level libraries do not need to be baked into the image.
 
