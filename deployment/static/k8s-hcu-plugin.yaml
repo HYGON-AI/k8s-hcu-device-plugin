@@ -35,6 +35,8 @@ spec:
                 operator: NotIn
                 values:
                 - "on"
+              - key: hcu-pool
+                operator: DoesNotExist
       containers:
       - image: harbor.sourcefind.cn:5443/hcu/admin/base/hcu-device-plugin:v3.0.2
         name: hcu-dp-cntr
