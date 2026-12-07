@@ -216,7 +216,9 @@ func (p *DevicePlugin) destroyMarkedVDevice(info markFileInfo, fileName string) 
 			break
 		}
 	}
-	log.Warningf("Delete vHCU %d unsucessfully (pod=%s container=%s), remove config file.", vdidx, info.podUID, info.containerName)
+	if err != nil {
+		log.Warningf("Delete vHCU %d unsucessfully (pod=%s container=%s): %v, remove config file.", vdidx, info.podUID, info.containerName, err)
+	}
 	_ = os.Remove(fmt.Sprintf(VIRTUAL_HCU_CONF_DIR+"vdev%d.conf", vdidx))
 }
 
