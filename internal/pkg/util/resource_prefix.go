@@ -92,7 +92,24 @@ func FormatDeviceUUID(serial string) string {
 	return DeviceIDPrefix() + "-" + serial
 }
 
-// DeviceUUIDScanFormat is the Sscanf pattern for FormatDeviceUUID values.
+// FormatDeviceUUIDWithUID builds PREFIX-<serial>-<uniqueID>, e.g.
+// HCU-<serial>-0x0000000012345678 / *CU-<serial>-0x0000000012345678.
+//
+// The serial (DCGM DeviceId) alone is not trusted to identify a card: cards
+// that share or lose their serial number would collide. DCGM exposes the
+// hardware unique ID as DeviceInfo.UniqueId, so the reported ID carries both.
+// UniqueId is empty when the card, driver or firmware does not support it, or
+// when the query fails or returns zero; the ID then keeps the historical
+// PREFIX-<serial> form so such cards are still reported and keep their identity.
+func FormatDeviceUUIDWithUID(serial, uniqueID string) string {
+	if uniqueID == "" {
+		return FormatDeviceUUID(serial)
+	}
+	return FormatDeviceUUID(serial + "-" + uniqueID)
+}
+
+// DeviceUUIDScanFormat is the Sscanf pattern for FormatDeviceUUID and
+// FormatDeviceUUIDWithUID values; everything after the prefix is captured.
 func DeviceUUIDScanFormat() string {
 	return DeviceIDPrefix() + "-%s"
 }

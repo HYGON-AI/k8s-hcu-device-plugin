@@ -42,8 +42,10 @@ HCU-Device-Plugin的三种工作模式，通过不同 YAML 文件部署，V2.3.0
 
 | RESOURCE_PREFIX | 物理 / 共享 / MIG 示例                      | HAMi 资源                        | 设备 UUID      | HAMi 注解               |
 |-----------------|---------------------------------------------|----------------------------------|----------------|-------------------------|
-| `hcu`（默认）   | `hygon.com/hcu`、`hcu-share-*`、`hcu-mig-*` | `hcunum` / `hcucores` / `hcumem` | `HCU-<serial>` | `hami.io/hcu-devices-*` |
-| `*cu`           | `hygon.com/*cu`、`*cu-share-*`、`*cu-mig-*` | `*cunum` / `*cucores` / `*cumem` | `*CU-<serial>` | `hami.io/*cu-devices-*` |
+| `hcu`（默认）   | `hygon.com/hcu`、`hcu-share-*`、`hcu-mig-*` | `hcunum` / `hcucores` / `hcumem` | `HCU-<serial>-<uniqueid>` | `hami.io/hcu-devices-*` |
+| `*cu`           | `hygon.com/*cu`、`*cu-share-*`、`*cu-mig-*` | `*cunum` / `*cucores` / `*cumem` | `*CU-<serial>-<uniqueid>` | `hami.io/*cu-devices-*` |
+
+设备 UUID 由 DCGM 上报的序列号（`DeviceId`）与硬件唯一 ID（`UniqueId`，形如 `0x0000000012345678`）拼接而成。当驱动或固件不支持硬件唯一 ID（读取失败或返回 0）时，退回到仅用序列号的 `HCU-<serial>` 形式。
 
 部署示例（旧版 *CU 集群）：
 

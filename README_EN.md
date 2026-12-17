@@ -214,8 +214,10 @@ The `--strategy` flag (or the `RESOURCE_REGISTER_STRATEGY` environment variable)
 
 | `RESOURCE_PREFIX` | Extended resources                                | HAMi device annotations | Device UUID    |
 |-------------------|---------------------------------------------------|-------------------------|----------------|
-| `hcu` (default)   | `hygon.com/hcu`, `hcunum` / `hcucores` / `hcumem` | `hami.io/hcu-devices-*` | `HCU-<serial>` |
-| `*cu`             | `hygon.com/*cu`, `*cunum` / `*cucores` / `*cumem` | `hami.io/*cu-devices-*` | `*CU-<serial>` |
+| `hcu` (default)   | `hygon.com/hcu`, `hcunum` / `hcucores` / `hcumem` | `hami.io/hcu-devices-*` | `HCU-<serial>-<uniqueid>` |
+| `*cu`             | `hygon.com/*cu`, `*cunum` / `*cucores` / `*cumem` | `hami.io/*cu-devices-*` | `*CU-<serial>-<uniqueid>` |
+
+The device UUID combines the DCGM serial number (`DeviceId`) with the hardware unique ID (`UniqueId`, e.g. `0x0000000012345678`) so that cards with a duplicated or missing serial number cannot overwrite each other. If the driver or firmware does not support the hardware unique ID (query fails or returns zero), the historical serial-only `HCU-<serial>` form is used.
 
 Set `RESOURCE_PREFIX=*cu` on both the device plugin and the scheduler when upgrading a legacy *CU cluster to preserve resource names and device UUID prefixes in existing manifests. Node labels (e.g. `hcu=on` and `hygon.com/hcu=true`) are independent of the resource prefix; keep DaemonSet affinity on the labels your cluster already uses.
 
