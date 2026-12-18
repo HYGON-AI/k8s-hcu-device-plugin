@@ -488,6 +488,8 @@ A Pod declares its HCU needs through three extended resources. The scheduler pic
 > can carry, so the plugin patches it directly into the node's `status.capacity` /
 > `status.allocatable` instead (which requires patch permission on `nodes/status`).
 
+> **Note:** Do not mix Pods that set `hygon.com/hcucores` with Pods that omit it on the same node—the two conflict: when omitted, the scheduler defaults to `100` (exclusive whole-card compute), which cannot share a physical card with Pods requesting only part of its compute.
+
 **Limits and initContainers:**
 
 - At most one dynamic vHCU per container (including init containers)
@@ -515,14 +517,21 @@ spec:
           hygon.com/hcumem: 8192
 ```
 
-**Whole-card example** (100% compute and all memory — no vHCU is created, the physical card is used directly):
+**Shared compute example** (memory-only request without compute, sharing the physical card's compute):
 
 ```yaml
 resources:
   limits:
     hygon.com/hcunum: 1
-    hygon.com/hcucores: 100
-    hygon.com/hcumem: 32768   # set to the physical card's total memory (MB)
+    hygon.com/hcumem: 8192
+```
+
+**Whole-card example** (requesting `hcunum` alone defaults to 100% compute and all memory — no vHCU is created, the physical card is used directly):
+
+```yaml
+resources:
+  limits:
+    hygon.com/hcunum: 1
 ```
 
 ```bash
