@@ -514,14 +514,21 @@ spec:
           hygon.com/hcumem: 8192
 ```
 
-**整卡示例**（申请 100% 算力与全部显存，不创建 vHCU，直接使用物理卡）：
+**共享算力示例**（仅申请显存，不指定算力，共享物理卡算力）：
 
 ```yaml
 resources:
   limits:
     hygon.com/hcunum: 1
-    hygon.com/hcucores: 100
-    hygon.com/hcumem: 32768   # 设为物理卡总显存（MB）
+    hygon.com/hcumem: 8192
+```
+
+**整卡示例**（仅申请 hcunum 即默认申请 100% 算力与全部显存，不创建 vHCU，直接使用物理卡）：
+
+```yaml
+resources:
+  limits:
+    hygon.com/hcunum: 1
 ```
 
 ```bash
