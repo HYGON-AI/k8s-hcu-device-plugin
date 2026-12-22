@@ -27,14 +27,6 @@ func TestInitResourcePrefix(t *testing.T) {
 	if FormatDeviceUUID("ABC") != "*CU-ABC" {
 		t.Fatalf("FormatDeviceUUID=%q", FormatDeviceUUID("ABC"))
 	}
-	if got := FormatDeviceUUIDWithUID("ABC", "0x0000000000000001"); got != "*CU-ABC-0x0000000000000001" {
-		t.Fatalf("FormatDeviceUUIDWithUID=%q", got)
-	}
-	// Cards without a hardware unique ID (unsupported/zero/failed query) keep
-	// the historical serial-only form.
-	if got := FormatDeviceUUIDWithUID("ABC", ""); got != "*CU-ABC" {
-		t.Fatalf("FormatDeviceUUIDWithUID without uid=%q", got)
-	}
 	if InRequestDevices[HygonHCUDevice] != "hami.io/*cu-devices-to-allocate" {
 		t.Fatalf("InRequestDevices=%q", InRequestDevices[HygonHCUDevice])
 	}

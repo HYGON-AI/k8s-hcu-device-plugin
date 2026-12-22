@@ -342,7 +342,7 @@ func (p *DevicePlugin) ListAndWatchHAMiHCUs(e *pluginapi.Empty, s pluginapi.Devi
 				continue
 			}
 			for idx := 0; idx < DeviceSplitCount; idx++ {
-				allHAMiHCUs[util.FormatDeviceUUIDWithUID(physicalDevice.DeviceId, physicalDevice.UniqueId)+"-fake-"+strconv.Itoa(idx)] = physicalDevice
+				allHAMiHCUs[util.FormatDeviceUUID(physicalDevice.DeviceId)+"-fake-"+strconv.Itoa(idx)] = physicalDevice
 			}
 		}
 		p.setHAMiHCUs(allHAMiHCUs)

@@ -212,10 +212,8 @@ k8s-hcu-device-plugin/
 
 | `RESOURCE_PREFIX` | 扩展资源示例                                      | HAMi 设备注解           | 设备 UUID      |
 |-------------------|---------------------------------------------------|-------------------------|----------------|
-| `hcu`（默认）     | `hygon.com/hcu`、`hcunum` / `hcucores` / `hcumem` | `hami.io/hcu-devices-*` | `HCU-<serial>-<uniqueid>` |
-| `*cu`             | `hygon.com/*cu`、`*cunum` / `*cucores` / `*cumem` | `hami.io/*cu-devices-*` | `*CU-<serial>-<uniqueid>` |
-
-设备 UUID 由 DCGM 上报的序列号（`DeviceId`）与硬件唯一 ID（`UniqueId`，形如 `0x0000000012345678`）拼接而成，避免序列号重复或丢失时设备互相覆盖。若驱动或固件不支持硬件唯一 ID（读取失败或返回 0），则退回到仅用序列号的 `HCU-<serial>` 形式。
+| `hcu`（默认）     | `hygon.com/hcu`、`hcunum` / `hcucores` / `hcumem` | `hami.io/hcu-devices-*` | `HCU-<serial>` |
+| `*cu`             | `hygon.com/*cu`、`*cunum` / `*cucores` / `*cumem` | `hami.io/*cu-devices-*` | `*CU-<serial>` |
 
 旧版 *CU 集群升级时，将 Device Plugin（及配套调度器）的 `RESOURCE_PREFIX` 设为 `*cu` 即可保持原有 YAML 中的资源名与 UUID 前缀不变。节点标签（如 `hcu=on` / `hygon.com/hcu=true`）与资源名前缀解耦，DaemonSet 亲和性仍按原集群标签配置。
 
