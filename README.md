@@ -481,6 +481,8 @@ Pod 通过三个扩展资源声明 HCU 需求，由 Scheduler 选择物理卡，
 
 > 若 `RESOURCE_PREFIX=*cu`，上表资源名对应为 `hygon.com/*cunum`、`*cucores`、`*cumem`。
 
+> **资源组合说明：** 仅申请 `hygon.com/hcunum` 为独占整卡；`hygon.com/hcunum` + `hygon.com/hcumem` 为仅申请显存、共享物理卡算力的 vHCU；三者同时申请则按指定算力与显存拆分 vHCU。若申请了 `hygon.com/hcucores` 但缺省 `hygon.com/hcumem`（或对应 `*cu` 资源名），调度器会按整卡显存处理并导致透传整卡，Device Plugin 会拒绝此类分配。
+
 > `hcunum`、`hcucores` 通过 Device Plugin 的 ListAndWatch 上报；`hcumem` 因为按 MiB 计数，
 > 8 卡节点的总量会超出 Device Plugin 单次上报的设备数量上限，改为由插件直接 patch 到
 > Node 的 `status.capacity` / `status.allocatable`（需要 `nodes/status` 的 patch 权限）。
