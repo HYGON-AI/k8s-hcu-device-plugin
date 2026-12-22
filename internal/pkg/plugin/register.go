@@ -75,7 +75,7 @@ func (p *DevicePlugin) apiDevices() (*[]*api.DeviceInfo, error) {
 		}
 		res = append(res, &api.DeviceInfo{
 			Index:   val.DvInd,
-			Id:      util.FormatDeviceUUID(val.DeviceId),
+			Id:      util.FormatDeviceUUIDWithUID(val.DeviceId, val.UniqueId),
 			Count:   int32(DeviceSplitCount),
 			Devmem:  int32(val.MemoryTotal / 1024 / 1024),
 			Devcore: 100,
@@ -130,7 +130,7 @@ func (p *DevicePlugin) apiDevicesRemain() (*[]*api.DeviceInfo, error) {
 
 		res = append(res, &api.DeviceInfo{
 			Index:   val.DvInd,
-			Id:      util.FormatDeviceUUID(val.DeviceId),
+			Id:      util.FormatDeviceUUIDWithUID(val.DeviceId, val.UniqueId),
 			Count:   int32(DeviceSplitCount - vdeviceCount),
 			Devmem:  devmem,
 			Devcore: devcore,

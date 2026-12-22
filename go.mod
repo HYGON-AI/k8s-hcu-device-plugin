@@ -62,3 +62,5 @@ require (
 	sigs.k8s.io/structured-merge-diff/v4 v4.4.1 // indirect
 	sigs.k8s.io/yaml v1.4.0 // indirect
 )
+
+replace github.com/HYGON-AI/hcu-dcgm/v3 => github.com/chengdmio/hcu-dcgm/v3 v3.0.0-20261216080806-b78f011aff0d
