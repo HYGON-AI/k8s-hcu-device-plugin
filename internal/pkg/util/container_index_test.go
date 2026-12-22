@@ -282,3 +282,55 @@ func TestRequestsVirtualHCUIncludesInitContainers(t *testing.T) {
 		t.Fatalf("RequestsVirtualHCU should consider InitContainers")
 	}
 }
+
+func TestContainerRequestsHCUMem(t *testing.T) {
+	cases := []struct {
+		name   string
+		limits corev1.ResourceList
+		prefix string
+		want   bool
+	}{
+		{name: "hcu mem set", limits: corev1.ResourceList{"hygon.com/hcumem": resource.MustParse("1024")}, prefix: "hcu", want: true},
+		{name: "hcu mem omitted", limits: corev1.ResourceList{"hygon.com/hcunum": resource.MustParse("1")}, prefix: "hcu", want: false},
+		{name: "zero mem", limits: corev1.ResourceList{"hygon.com/hcumem": resource.MustParse("0")}, prefix: "hcu", want: false},
+		{name: "non hygon mem", limits: corev1.ResourceList{"example.com/hcumem": resource.MustParse("1024")}, prefix: "hcu", want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Cleanup(func() { _ = InitResourcePrefix(DefaultResourcePrefix) })
+			if err := InitResourcePrefix(tc.prefix); err != nil {
+				t.Fatalf("InitResourcePrefix(%q): %v", tc.prefix, err)
+			}
+			ctr := corev1.Container{Name: "app", Resources: corev1.ResourceRequirements{Limits: tc.limits}}
+			if got := ContainerRequestsHCUMem(ctr); got != tc.want {
+				t.Fatalf("ContainerRequestsHCUMem() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestContainerRequestsHCUCores(t *testing.T) {
+	cases := []struct {
+		name   string
+		limits corev1.ResourceList
+		prefix string
+		want   bool
+	}{
+		{name: "hcu cores set", limits: corev1.ResourceList{"hygon.com/hcucores": resource.MustParse("30")}, prefix: "hcu", want: true},
+		{name: "hcu cores omitted", limits: corev1.ResourceList{"hygon.com/hcumem": resource.MustParse("1024")}, prefix: "hcu", want: false},
+		{name: "zero cores", limits: corev1.ResourceList{"hygon.com/hcucores": resource.MustParse("0")}, prefix: "hcu", want: false},
+		{name: "non hygon cores", limits: corev1.ResourceList{"example.com/hcucores": resource.MustParse("30")}, prefix: "hcu", want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Cleanup(func() { _ = InitResourcePrefix(DefaultResourcePrefix) })
+			if err := InitResourcePrefix(tc.prefix); err != nil {
+				t.Fatalf("InitResourcePrefix(%q): %v", tc.prefix, err)
+			}
+			ctr := corev1.Container{Name: "app", Resources: corev1.ResourceRequirements{Limits: tc.limits}}
+			if got := ContainerRequestsHCUCores(ctr); got != tc.want {
+				t.Fatalf("ContainerRequestsHCUCores() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

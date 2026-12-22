@@ -349,14 +349,34 @@ func RequestsHCU(pod *corev1.Pod) bool {
 	return false
 }
 
+// ContainerRequestsHCUMem reports whether the container explicitly requests a
+// positive amount of the HAMi memory resource (hcumem / *cumem).
+func ContainerRequestsHCUMem(container corev1.Container) bool {
+	return containerRequestsHCUResource(container, ResourceNameMem())
+}
+
+// ContainerRequestsHCUCores reports whether the container explicitly requests a
+// positive amount of the HAMi compute resource (hcucores / *cucores).
+func ContainerRequestsHCUCores(container corev1.Container) bool {
+	return containerRequestsHCUResource(container, ResourceNameCores())
+}
+
+func containerRequestsHCUResource(container corev1.Container, suffix string) bool {
+	for resourceName, quantity := range container.Resources.Limits {
+		name := string(resourceName)
+		if strings.Contains(name, "hygon.com") && strings.Contains(name, suffix) && quantity.Value() > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func RequestsVirtualHCU(pod *corev1.Pod) bool {
 	// InitContainers are included: an init container requesting HCU also gets a
 	// mark file, so it must be subject to the same "mark file missing" handling.
 	for _, container := range AllPodContainers(pod) {
-		for resourceName, quantity := range container.Resources.Limits {
-			if strings.Contains(string(resourceName), "hygon.com") && strings.Contains(string(resourceName), ResourceNameMem()) && quantity.Value() > 0 {
-				return true
-			}
+		if ContainerRequestsHCUMem(container) {
+			return true
 		}
 	}
 	return false

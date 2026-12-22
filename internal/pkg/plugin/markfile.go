@@ -101,14 +101,7 @@ func markFileStillNeeded(pod *corev1.Pod, containerName string) bool {
 }
 
 func containerRequestsVirtualHCU(c corev1.Container) bool {
-	mem := util.ResourceNameMem()
-	for resourceName, quantity := range c.Resources.Limits {
-		name := string(resourceName)
-		if strings.Contains(name, "hygon.com") && strings.Contains(name, mem) && quantity.Value() > 0 {
-			return true
-		}
-	}
-	return false
+	return util.ContainerRequestsHCUMem(c)
 }
 
 // podMissingRequiredMark reports whether any container that still needs a

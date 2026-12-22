@@ -483,6 +483,8 @@ A Pod declares its HCU needs through three extended resources. The scheduler pic
 
 > With `RESOURCE_PREFIX=*cu`, the corresponding names are `hygon.com/*cunum`, `*cucores`, and `*cumem`.
 
+> **Resource combinations:** Requesting only `hygon.com/hcunum` allocates the exclusive whole card; `hygon.com/hcunum` + `hygon.com/hcumem` creates a memory-only vHCU that shares the physical card's compute; requesting all three creates a vHCU with the specified compute and memory. If `hygon.com/hcucores` is requested without `hygon.com/hcumem` (or the corresponding `*cu` names), the scheduler treats the omitted memory as the whole card and would pass the physical card through, so the Device Plugin rejects such allocations.
+
 > `hcunum` and `hcucores` are reported through the device plugin's ListAndWatch. Because `hcumem` is
 > counted in MiB, the total on an 8-card node exceeds the device count a single ListAndWatch response
 > can carry, so the plugin patches it directly into the node's `status.capacity` /

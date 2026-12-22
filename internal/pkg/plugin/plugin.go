@@ -880,6 +880,21 @@ func (p *DevicePlugin) AllocateHAMiHCUs(ctx context.Context, reqs *pluginapi.All
 		util.PodAllocationFailed(nodename, current, NodeLockHCU)
 		return &pluginapi.AllocateResponse{}, errors.New("device number not matched")
 	}
+	// Supported request combinations:
+	//   hcunum only               -> exclusive whole card
+	//   hcunum + hcumem           -> shared-compute vHCU (memory-only)
+	//   hcunum + hcumem + hcucores-> split vHCU with the requested compute
+	// hcucores without hcumem is rejected: HAMi would default the omitted
+	// memory to the whole card, silently passing the physical card through
+	// instead of creating a vHCU.
+	requestsMem := util.ContainerRequestsHCUMem(ctr)
+	requestsCores := util.ContainerRequestsHCUCores(ctr)
+	if requestsCores && !requestsMem {
+		log.Errorf("Container %s/%s requests %s without %s", current.Namespace, current.Name, util.ResourceNameCores(), util.ResourceNameMem())
+		util.PodAllocationFailed(nodename, current, NodeLockHCU)
+		return &pluginapi.AllocateResponse{}, fmt.Errorf("container %s must request hygon.com/%s when requesting hygon.com/%s; omitting it would fall back to whole-card allocation", ctr.Name, util.ResourceNameMem(), util.ResourceNameCores())
+	}
+	wholeCardOnly := !requestsMem && !requestsCores
 
 	err = util.EraseNextDeviceTypeFromAnnotation(util.HygonHCUDevice, *current)
 	if err != nil {
@@ -916,7 +931,7 @@ func (p *DevicePlugin) AllocateHAMiHCUs(ctx context.Context, reqs *pluginapi.All
 
 		physicalDeviceInfo := deviceInfo
 
-		if val.Usedcores == 100 && val.Usedmem == int32(physicalDeviceInfo.MemoryTotal/1024/1024) {
+		if wholeCardOnly && val.Usedcores == 100 && val.Usedmem == int32(physicalDeviceInfo.MemoryTotal/1024/1024) {
 			_, _ = p.CreateMarkFile(current, &ctr, physicalDeviceInfo.DvInd, -1)
 		}
 	}
@@ -929,7 +944,7 @@ func (p *DevicePlugin) AllocateHAMiHCUs(ctx context.Context, reqs *pluginapi.All
 		return &pluginapi.AllocateResponse{}, fmt.Errorf("device %s not found in mapper", devreq[0].UUID)
 	}
 	log.V(3).Infoln("devreqs=", len(devreq), "usedmem=", devreq[0].Usedmem, "usedcores=", devreq[0].Usedcores, ":", physicalDeviceInfo.MemoryTotal/1024/1024)
-	if len(devreq) < 2 && devreq[0].Usedmem < int32(physicalDeviceInfo.MemoryTotal/1024/1024) {
+	if len(devreq) < 2 && !wholeCardOnly {
 		// Usedcores is a percentage (1-100). 0 means hcucores was omitted: create a
 		// memory-only vHCU that shares CUs with other vHCUs (hy-smi:
 		// --vdevice-compute-units 0 → cu_count: 0).
