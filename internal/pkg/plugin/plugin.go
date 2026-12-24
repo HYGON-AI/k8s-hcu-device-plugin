@@ -931,8 +931,12 @@ func (p *DevicePlugin) AllocateHAMiHCUs(ctx context.Context, reqs *pluginapi.All
 
 		physicalDeviceInfo := deviceInfo
 
-		if wholeCardOnly && val.Usedcores == 100 && val.Usedmem == int32(physicalDeviceInfo.MemoryTotal/1024/1024) {
-			_, _ = p.CreateMarkFile(current, &ctr, physicalDeviceInfo.DvInd, -1)
+		if wholeCardOnly {
+			if _, err := p.CreateMarkFile(current, &ctr, physicalDeviceInfo.DvInd, -1); err != nil {
+				log.Errorf("Create whole-card mark file for device %d failed: %v", physicalDeviceInfo.DvInd, err)
+				util.PodAllocationFailed(nodename, current, NodeLockHCU)
+				return &pluginapi.AllocateResponse{}, fmt.Errorf("create whole-card mark file for device %d failed: %w", physicalDeviceInfo.DvInd, err)
+			}
 		}
 	}
 

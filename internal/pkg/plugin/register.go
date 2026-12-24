@@ -97,6 +97,7 @@ func (p *DevicePlugin) apiDevicesRemain() (*[]*api.DeviceInfo, error) {
 	if healthErr != nil {
 		log.Errorf("HCU health check failed, reporting devices as healthy: %v", healthErr)
 	}
+	wholeCardOccupied := wholeCardOccupiedDevices(VIRTUAL_HCU_CONF_DIR + "dynamic")
 	for _, val := range hcus {
 		devTypeName := util.ResolveDevTypeName(val)
 		if val.MemoryTotal <= 0 || val.ComputeUnit <= 0 || devTypeName == "" {
@@ -128,10 +129,17 @@ func (p *DevicePlugin) apiDevicesRemain() (*[]*api.DeviceInfo, error) {
 			devcore = int32((float64(remainCU) / val.ComputeUnit) * 100)
 		}
 
+		remainCount := int32(DeviceSplitCount - vdeviceCount)
+		if wholeCardOccupied[val.DvInd] {
+			remainCount = 0
+			devmem = 0
+			devcore = 0
+		}
+
 		res = append(res, &api.DeviceInfo{
 			Index:   val.DvInd,
 			Id:      util.FormatDeviceUUID(val.DeviceId),
-			Count:   int32(DeviceSplitCount - vdeviceCount),
+			Count:   remainCount,
 			Devmem:  devmem,
 			Devcore: devcore,
 			Numa:    numas[0].NumaNode,
@@ -186,8 +194,9 @@ func (p *DevicePlugin) RegistrInAnnotation() error {
 func (p *DevicePlugin) WatchAndRegister() {
 	log.Info("into WatchAndRegister")
 	for {
-		err := p.RegistrInAnnotation()
+		// Reclaim finished containers' marks before computing remaining devices.
 		_ = p.RefreshContainerDevices()
+		err := p.RegistrInAnnotation()
 		if TopologyRegister {
 			_ = p.UpdateTopologyConfigMap()
 		}
