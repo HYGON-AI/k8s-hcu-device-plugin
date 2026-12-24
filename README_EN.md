@@ -490,7 +490,7 @@ A Pod declares its HCU needs through three extended resources. The scheduler pic
 > can carry, so the plugin patches it directly into the node's `status.capacity` /
 > `status.allocatable` instead (which requires patch permission on `nodes/status`).
 
-> **Note:** Do not mix Pods that set `hygon.com/hcucores` with Pods that omit it on the same node—the two conflict: when omitted, the scheduler defaults to `100` (exclusive whole-card compute), which cannot share a physical card with Pods requesting only part of its compute.
+> **Note:** Do not mix Pods that set `hygon.com/hcucores` with Pods that omit it on the same physical card. When `hcucores` is omitted (with `hcumem` requested), the Pod is handled as shared compute: the scheduler records a compute request of `0`, and the Device Plugin creates a vHCU with `cu_count=0` that shares the whole card's compute. When `hcucores` is set, the vHCU gets exclusive CU slices instead, so the two modes conflict on one card. Using the two modes on different physical cards of the same node is fine.
 
 **Limits and initContainers:**
 
