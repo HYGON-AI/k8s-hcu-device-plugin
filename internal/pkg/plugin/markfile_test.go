@@ -6,6 +6,8 @@
 package plugin
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -35,6 +37,33 @@ func TestParseMarkFileName(t *testing.T) {
 	}
 	if _, ok := parseMarkFileName("uid_ctr_x_y"); ok {
 		t.Fatal("expected parse failure on non-int indices")
+	}
+}
+
+func TestWholeCardOccupiedDevices(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{
+		"uid-1_app_0_-1",  // whole-card device 0
+		"uid-2_init_2_-1", // whole-card device 2
+		"uid-1_app_1_3",   // vHCU on device 1, not whole-card
+		"uid-1_app_3_-1.bak",
+		"bad",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(dir, "subdir"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	got := wholeCardOccupiedDevices(dir)
+	if len(got) != 2 || !got[0] || !got[2] {
+		t.Fatalf("wholeCardOccupiedDevices = %v, want devices 0 and 2", got)
+	}
+
+	if got := wholeCardOccupiedDevices(filepath.Join(dir, "missing")); len(got) != 0 {
+		t.Fatalf("missing dir should return empty map, got %v", got)
 	}
 }
 

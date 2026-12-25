@@ -6,6 +6,7 @@
 package plugin
 
 import (
+	"os"
 	"strconv"
 	"strings"
 
@@ -42,6 +43,28 @@ func parseMarkFileName(name string) (markFileInfo, bool) {
 		devIdx:        devIdx,
 		vdevIdx:       vdevIdx,
 	}, true
+}
+
+// wholeCardOccupiedDevices returns the physical device indexes currently
+// occupied by whole-card allocations. Whole-card allocation does not create a
+// vDevice, so its mark file uses vdevIdx == -1; vHCU mark files are ignored.
+func wholeCardOccupiedDevices(dir string) map[int]bool {
+	occupied := make(map[int]bool)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return occupied
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		info, ok := parseMarkFileName(entry.Name())
+		if !ok || info.vdevIdx != -1 {
+			continue
+		}
+		occupied[info.devIdx] = true
+	}
+	return occupied
 }
 
 func findContainerStatus(statuses []corev1.ContainerStatus, name string) *corev1.ContainerStatus {

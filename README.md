@@ -487,7 +487,7 @@ Pod 通过三个扩展资源声明 HCU 需求，由 Scheduler 选择物理卡，
 > 8 卡节点的总量会超出 Device Plugin 单次上报的设备数量上限，改为由插件直接 patch 到
 > Node 的 `status.capacity` / `status.allocatable`（需要 `nodes/status` 的 patch 权限）。
 
-> **注意：** 同一节点上不要混用写了与未写 `hygon.com/hcucores` 的 Pod，两者会冲突：未写该资源时调度器默认按 `100`（独占整卡算力）处理，无法与已申请部分算力的 Pod 共享同一张物理卡。
+> **注意：** 同一张物理卡上不能混用写了与未写 `hygon.com/hcucores` 的 Pod。未写 `hcucores`（同时申请了 `hcumem`）时按共享算力处理：调度器记录的算力需求为 `0`，Device Plugin 创建 `cu_count=0` 的 vHCU，与物理卡共享整卡算力；写了 `hcucores` 时创建的是独占指定 CU 的切分 vHCU，两者在同一张卡上会冲突。同一节点上，不同物理卡分别使用这两种模式不受影响。
 
 **使用限制与 initContainers：**
 
